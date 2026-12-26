@@ -1,0 +1,8 @@
+[Unit]
+Description=Check Ryoku settings for backup every 24 hours
+[Timer]
+OnStartupSec=45s
+OnUnitInactiveSec=24h
+AccuracySec=10s
+[Install]
+WantedBy=timers.target

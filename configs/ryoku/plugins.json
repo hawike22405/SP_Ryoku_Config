@@ -1,0 +1,19 @@
+{
+  "apptime": {
+    "enabled": true,
+    "settings": {
+      "glyphTotal": true,
+      "topCount": 5,
+      "idleMinutes": 5
+    }
+  },
+  "utsuri": {
+    "enabled": true,
+    "settings": {
+      "engineDir": "~/.local/share/utsuri/engine",
+      "output": "next",
+      "barIcon": "auto",
+      "ocrLang": "eng"
+    }
+  }
+}

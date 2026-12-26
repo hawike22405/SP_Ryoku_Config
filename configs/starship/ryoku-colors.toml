@@ -1,0 +1,8 @@
+[palettes.wallpaper]
+dir_bg = "#17191d"
+git_bg = "#394152"
+time_bg = "#513955"
+dir_fg = "#a8c5fd"
+git_fg = "#d9e1f8"
+time_fg = "#f9d7fc"
+crimson = "#fcb2a9"

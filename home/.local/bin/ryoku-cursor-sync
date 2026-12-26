@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""Sync cursor theme and size dynamically from ~/.config/ryoku/desktop.json.
+
+Keeps Hyprland, systemd --user, D-Bus activation, environment.d, gsettings,
+GTK settings.ini, and ~/.icons/default/index.theme aligned with the user's
+chosen cursor without hardcoding any theme or size.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+from pathlib import Path
+
+HOME = Path.home()
+XDG_CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", HOME / ".config"))
+XDG_DATA = Path(os.environ.get("XDG_DATA_HOME", HOME / ".local" / "share"))
+XDG_RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+DESKTOP_JSON = XDG_CONFIG / "ryoku" / "desktop.json"
+
+
+def read_cursor_config() -> tuple[str, int] | None:
+    try:
+        data = json.loads(DESKTOP_JSON.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    cursor = data.get("desktop", {}).get("cursor", {})
+    theme = str(cursor.get("theme") or "").strip()
+    if not theme or theme.upper() == "DYNAMIC":
+        return None
+    try:
+        size = int(cursor.get("size") or 24)
+    except (TypeError, ValueError):
+        size = 24
+    if size <= 0:
+        size = 24
+    return theme, size
+
+
+def write_if_changed(path: Path, content: str) -> None:
+    try:
+        if path.exists() and path.read_text(encoding="utf-8") == content:
+            return
+    except OSError:
+        pass
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+
+
+def sync_environment_d(theme: str, size: int) -> None:
+    # 'zz-cursor.conf' sorts last in systemd environment.d lexicographic order,
+    # overriding shipped 99-ryoku-session.conf and ryoku-session.conf cleanly.
+    env_file = XDG_CONFIG / "environment.d" / "zz-cursor.conf"
+    content = (
+        "# Managed dynamically from ~/.config/ryoku/desktop.json by ryoku-cursor-sync.\n"
+        f"XCURSOR_THEME={theme}\n"
+        f"XCURSOR_SIZE={size}\n"
+        f"HYPRCURSOR_THEME={theme}\n"
+        f"HYPRCURSOR_SIZE={size}\n"
+    )
+    write_if_changed(env_file, content)
+
+
+def sync_systemd_and_dbus_env(theme: str, size: int) -> None:
+    desired = {
+        "XCURSOR_THEME": theme,
+        "XCURSOR_SIZE": str(size),
+        "HYPRCURSOR_THEME": theme,
+        "HYPRCURSOR_SIZE": str(size),
+    }
+    try:
+        out = subprocess.check_output(
+            ["systemctl", "--user", "show-environment"], text=True, stderr=subprocess.DEVNULL
+        )
+        current = {}
+        for line in out.splitlines():
+            if "=" in line:
+                k, v = line.split("=", 1)
+                current[k] = v
+        if all(current.get(k) == v for k, v in desired.items()):
+            return
+    except (OSError, subprocess.CalledProcessError):
+        pass
+
+    assignments = [f"{k}={v}" for k, v in desired.items()]
+    subprocess.run(
+        ["systemctl", "--user", "set-environment", *assignments],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    subprocess.run(
+        ["dbus-update-activation-environment", "--systemd", *assignments],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+
+
+def sync_gsettings(theme: str, size: int) -> None:
+    try:
+        cur_theme = subprocess.check_output(
+            ["gsettings", "get", "org.gnome.desktop.interface", "cursor-theme"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip().strip("'")
+        if cur_theme != theme:
+            subprocess.run(
+                ["gsettings", "set", "org.gnome.desktop.interface", "cursor-theme", theme],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+        cur_size = subprocess.check_output(
+            ["gsettings", "get", "org.gnome.desktop.interface", "cursor-size"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+        if cur_size != str(size):
+            subprocess.run(
+                ["gsettings", "set", "org.gnome.desktop.interface", "cursor-size", str(size)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+    except (OSError, subprocess.CalledProcessError):
+        pass
+
+
+def sync_icons_default(theme: str) -> None:
+    content = f"[Icon Theme]\nName=Default\nComment=Default cursor theme\nInherits={theme}\n"
+    for base in (HOME / ".icons", XDG_DATA / "icons"):
+        write_if_changed(base / "default" / "index.theme", content)
+
+
+def sync_gtk_ini(theme: str) -> None:
+    for ver in ("gtk-3.0", "gtk-4.0"):
+        ini = XDG_CONFIG / ver / "settings.ini"
+        if not ini.is_file():
+            continue
+        try:
+            text = ini.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        if re.search(r"^gtk-cursor-theme-name=.*$", text, flags=re.MULTILINE):
+            new_text = re.sub(
+                r"^gtk-cursor-theme-name=.*$",
+                f"gtk-cursor-theme-name={theme}",
+                text,
+                flags=re.MULTILINE,
+            )
+        else:
+            new_text = text.rstrip("\n") + f"\ngtk-cursor-theme-name={theme}\n"
+        if new_text != text:
+            ini.write_text(new_text, encoding="utf-8")
+
+
+def sync_hyprland(theme: str, size: int) -> None:
+    env = os.environ.copy()
+    if not env.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        hypr_dir = XDG_RUNTIME / "hypr"
+        if hypr_dir.is_dir():
+            candidates = sorted(
+                (p for p in hypr_dir.iterdir() if p.is_dir() and (p / ".socket.sock").exists()),
+                key=lambda p: p.stat().st_mtime,
+                reverse=True,
+            )
+            if candidates:
+                env["HYPRLAND_INSTANCE_SIGNATURE"] = candidates[0].name
+    if not env.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        return
+    subprocess.run(
+        ["hyprctl", "setcursor", theme, str(size)],
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+
+
+def main() -> int:
+    cfg = read_cursor_config()
+    if cfg is None:
+        env_file = XDG_CONFIG / "environment.d" / "zz-cursor.conf"
+        if env_file.exists():
+            env_file.unlink()
+        return 0
+    theme, size = cfg
+    sync_environment_d(theme, size)
+    sync_systemd_and_dbus_env(theme, size)
+    sync_gsettings(theme, size)
+    sync_icons_default(theme)
+    sync_gtk_ini(theme)
+    sync_hyprland(theme, size)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

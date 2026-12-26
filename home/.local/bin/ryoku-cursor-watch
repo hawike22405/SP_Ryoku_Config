@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Re-apply the configured cursor theme on sleep resume, lock, and unlock.
+
+Listens on the system D-Bus for logind PrepareForSleep / Lock / Unlock /
+LockedHint signals and invokes ryoku-cursor-sync so the compositor cursor
+stays aligned with ~/.config/ryoku/desktop.json even if a locker script or
+service ran with an older environment.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import time
+from pathlib import Path
+
+SYNC_BIN = str(Path.home() / ".local" / "bin" / "ryoku-cursor-sync")
+
+
+def run_sync(delay: float = 0.0) -> None:
+    if delay > 0:
+        time.sleep(delay)
+    subprocess.run([SYNC_BIN], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+
+
+def main() -> int:
+    cmd = [
+        "dbus-monitor",
+        "--system",
+        "type='signal',interface='org.freedesktop.login1.Manager',member='PrepareForSleep'",
+        "type='signal',interface='org.freedesktop.login1.Session',member='Unlock'",
+        "type='signal',interface='org.freedesktop.login1.Session',member='Lock'",
+        "type='signal',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',arg0='org.freedesktop.login1.Session'",
+    ]
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    assert proc.stdout is not None
+
+    pending_event: str | None = None
+    last_sync = 0.0
+
+    def trigger(delay: float = 0.0) -> None:
+        nonlocal last_sync
+        now = time.monotonic()
+        if now - last_sync < 0.2 and delay == 0.0:
+            return
+        run_sync(delay)
+        last_sync = time.monotonic()
+
+    for raw in proc.stdout:
+        line = raw.strip()
+        if "member=PrepareForSleep" in line:
+            pending_event = "PrepareForSleep"
+        elif "member=Unlock" in line:
+            pending_event = None
+            trigger()
+            trigger(0.3)
+        elif "member=Lock" in line:
+            pending_event = None
+            # lock.sh sets the cursor slightly after Lock is emitted
+            trigger(0.5)
+        elif "member=PropertiesChanged" in line:
+            pending_event = "PropertiesChanged"
+        elif pending_event == "PrepareForSleep" and "boolean false" in line:
+            pending_event = None
+            trigger()
+            trigger(0.3)
+        elif pending_event == "PropertiesChanged" and '"LockedHint"' in line:
+            pending_event = "LockedHint"
+        elif pending_event == "LockedHint" and "boolean " in line:
+            pending_event = None
+            trigger(0.3)
+
+    return proc.wait()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,595 @@
+#!/usr/bin/env python3
+"""Apply Howdy face-unlock support to the Ryoku qylock in-session lockscreen.
+
+Patches ~/.local/share/quickshell-lockscreen and the clockwork/orbital theme
+idempotently so PAM, SddmShim, Face ID visuals, and double-space retry work
+with /lib/security/pam_howdy.so and survive ryoku-qylock-activate upgrades
+when invoked from ryoku-shell.service ExecStartPre.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+HOME = Path.home()
+XDG_DATA = Path(os.environ.get("XDG_DATA_HOME", HOME / ".local" / "share"))
+LOCK_DIR = XDG_DATA / "quickshell-lockscreen"
+ORBITAL_QML = XDG_DATA / "qylock" / "themes" / "clockwork" / "orbital" / "Main.qml"
+HOWDY_SO = Path("/lib/security/pam_howdy.so")
+
+
+def write_if_changed(path: Path, new_text: str) -> bool:
+    old_text = path.read_text(encoding="utf-8")
+    if new_text == old_text:
+        return False
+    path.write_text(new_text, encoding="utf-8")
+    return True
+
+
+def replace_once(text: str, old: str, new: str, label: str, already_marker: str | None = None) -> str:
+    if already_marker and already_marker in text:
+        return text
+    if new in text:
+        return text
+    if old not in text:
+        raise RuntimeError(f"Expected anchor not found for {label}")
+    return text.replace(old, new, 1)
+
+
+def patch_pam_service(path: Path) -> bool:
+    text = path.read_text(encoding="utf-8")
+    target_line = f"auth        sufficient  {HOWDY_SO}"
+    if target_line in text:
+        return False
+    new_text, count = re.subn(
+        r"^auth\s+sufficient\s+pam_fprintd\.so.*$",
+        target_line,
+        text,
+        count=1,
+        flags=re.MULTILINE,
+    )
+    if count != 1:
+        raise RuntimeError(f"Could not locate pam_fprintd line in {path}")
+    return write_if_changed(path, new_text)
+
+
+def patch_sddm_shim(path: Path) -> bool:
+    text = path.read_text(encoding="utf-8")
+
+    # 1. Track face scan failure count and pause timestamp
+    if "property int fpFailureCount:" not in text:
+        text = replace_once(
+            text,
+            "    property int fpFastFails: 0              // consecutive instant (claim-held) failures",
+            "    property int fpFastFails: 0              // consecutive instant (claim-held) failures\n"
+            "    property int fpFailureCount: 0           // consecutive face recognition failures\n"
+            "    property real fpPausedTs: 0              // ms epoch when face recognition paused",
+            "SddmShim fpFailureCount property",
+        )
+    elif "property real fpPausedTs:" not in text:
+        text = replace_once(
+            text,
+            "    property int fpFailureCount: 0           // consecutive face recognition failures",
+            "    property int fpFailureCount: 0           // consecutive face recognition failures\n"
+            "    property real fpPausedTs: 0              // ms epoch when face recognition paused",
+            "SddmShim fpPausedTs property",
+        )
+
+    # 2. Reset fpFailureCount & fpPausedTs on wake settle and resetAuth
+    if "shim.fpFailureCount = 0;" not in text:
+        text = replace_once(
+            text,
+            "            shim.fpFastFails = 0;\n            shim.fpUnavailable = false;\n            shim.fpBackoffMs = 5000;",
+            "            shim.fpFastFails = 0;\n            shim.fpFailureCount = 0;\n            shim.fpPausedTs = 0;\n            shim.fpUnavailable = false;\n            shim.fpBackoffMs = 5000;",
+            "SddmShim fpWakeSettle reset",
+        )
+        text = replace_once(
+            text,
+            "        shim.fpFastFails = 0;\n        shim.fpUnavailable = false;",
+            "        shim.fpFastFails = 0;\n        shim.fpFailureCount = 0;\n        shim.fpPausedTs = 0;\n        shim.fpUnavailable = false;",
+            "SddmShim resetAuth reset",
+        )
+    else:
+        text = replace_once(
+            text,
+            "            shim.fpFastFails = 0;\n            shim.fpFailureCount = 0;\n            shim.fpUnavailable = false;",
+            "            shim.fpFastFails = 0;\n            shim.fpFailureCount = 0;\n            shim.fpPausedTs = 0;\n            shim.fpUnavailable = false;",
+            "SddmShim fpWakeSettle fpPausedTs reset",
+        )
+        text = replace_once(
+            text,
+            "        shim.fpFastFails = 0;\n        shim.fpFailureCount = 0;\n        shim.fpUnavailable = false;",
+            "        shim.fpFastFails = 0;\n        shim.fpFailureCount = 0;\n        shim.fpPausedTs = 0;\n        shim.fpUnavailable = false;",
+            "SddmShim resetAuth fpPausedTs reset",
+        )
+
+    # 3. Replace dbus-monitor --system (blocked BecomeMonitor on dbus-broker) with
+    # a direct gdbus monitor process. Keep Ryoku 2.1's loginctl sessionActivityProc
+    # untouched and avoid subshells so only the direct child lives with the lock (#1201).
+    old_sleep_dbus = (
+        '        command: [\n'
+        '            "dbus-monitor", "--system", "type=\'signal\',sender=\'org.freedesktop.login1\'," +\n'
+        '            "path=\'/org/freedesktop/login1\',interface=\'org.freedesktop.login1.Manager\'," +\n'
+        '            "member=\'PrepareForSleep\'"\n'
+        '        ]\n'
+        '        stdout: SplitParser {\n'
+        '            onRead: (line) => {\n'
+        '                if (line.indexOf("boolean true") >= 0)\n'
+        '                    shim.applySleep(true);\n'
+        '                else if (line.indexOf("boolean false") >= 0)\n'
+        '                    shim.applySleep(false);\n'
+        '            }\n'
+        '        }'
+    )
+    new_sleep_gdbus = (
+        '        command: [\n'
+        '            "gdbus", "monitor", "--system", "--dest", "org.freedesktop.login1",\n'
+        '            "--object-path", "/org/freedesktop/login1"\n'
+        '        ]\n'
+        '        stdout: SplitParser {\n'
+        '            onRead: (line) => {\n'
+        '                if (line.indexOf("PrepareForSleep (true") >= 0)\n'
+        '                    shim.applySleep(true);\n'
+        '                else if (line.indexOf("PrepareForSleep (false") >= 0)\n'
+        '                    shim.applySleep(false);\n'
+        '            }\n'
+        '        }'
+    )
+    text = replace_once(
+        text,
+        old_sleep_dbus,
+        new_sleep_gdbus,
+        "SddmShim sleepWatchProc gdbus monitor",
+        "PrepareForSleep (false",
+    )
+
+    # 4. Skip fprintd-verify sleep when howdy is installed
+    text = replace_once(
+        text,
+        '        command: ["bash", "-c", "pkill -u \\"$USER\\" -x fprintd-verify 2>/dev/null; sleep 0.2"]',
+        '        command: ["bash", "-c", "if [ -x /usr/bin/howdy ] || [ -f /etc/howdy/config.ini ]; then exit 0; fi; pkill -u \\"$USER\\" -x fprintd-verify 2>/dev/null; sleep 0.2"]',
+        "SddmShim armPrepProc",
+        "if [ -x /usr/bin/howdy ]",
+    )
+
+    # 5. Expose retryFaceAuth on sddm object
+    new_retry_fn = (
+        "        function retryFaceAuth() {\n"
+        "            shim.fpFailureCount = 0;\n"
+        "            shim.fpFastFails = 0;\n"
+        "            shim.fpPausedTs = 0;\n"
+        "            shim.fpUnavailable = false;\n"
+        "            shim.fingerprintState = \"idle\";\n"
+        "            if (pamFp.active)\n"
+        "                pamFp.abort();\n"
+        "            rearmTimer.stop();\n"
+        "            fpProbeTimer.stop();\n"
+        "            if (!pamFp.active)\n"
+        "                shim.armFingerprintNow();\n"
+        "            else\n"
+        "                rearmTimer.restart();\n"
+        "        }"
+    )
+    if "function retryFaceAuth()" not in text:
+        text = replace_once(
+            text,
+            "        property bool fingerprintUnlock: shim.fingerprintUnlock\n\n        // login()",
+            f"        property bool fingerprintUnlock: shim.fingerprintUnlock\n\n{new_retry_fn}\n\n        // login()",
+            "SddmShim retryFaceAuth",
+        )
+    elif "shim.fpPausedTs = 0;\n            shim.fpUnavailable = false;\n            shim.fingerprintState = \"idle\";" not in text:
+        text = replace_once(
+            text,
+            "        function retryFaceAuth() {\n"
+            "            shim.fpFailureCount = 0;\n"
+            "            shim.fpFastFails = 0;\n"
+            "            shim.fpUnavailable = false;",
+            "        function retryFaceAuth() {\n"
+            "            shim.fpFailureCount = 0;\n"
+            "            shim.fpFastFails = 0;\n"
+            "            shim.fpPausedTs = 0;\n"
+            "            shim.fpUnavailable = false;",
+            "SddmShim retryFaceAuth fpPausedTs",
+        )
+
+    # 6. Probe howdy instead of fprintd-list when howdy is installed
+    text = replace_once(
+        text,
+        '        command: ["fprintd-list", Quickshell.env("USER") || "traveler"]',
+        '        command: [\n'
+        '            "bash", "-c",\n'
+        '            "if [ -x /usr/bin/howdy ] || [ -f /etc/howdy/config.ini ]; then printf \'found howdy\\\\n- #0: default\\\\n\'; else fprintd-list \\"${USER:-$(id -un)}\\"; fi"\n'
+        '        ]',
+        "SddmShim fpListProc",
+        "found howdy",
+    )
+
+    # 7. Guard PamResult.Error in pamFp.onCompleted so onError doesn't double-count
+    text = replace_once(
+        text,
+        "        onCompleted: (result) => {\n"
+        "            if (shim.unlocked || shim.fpAsleep || shim.fpCancelled)\n"
+        "                return;",
+        "        onCompleted: (result) => {\n"
+        "            if (shim.unlocked || shim.fpAsleep || shim.fpCancelled || result === PamResult.Error)\n"
+        "                return;",
+        "SddmShim pamFp onCompleted guard",
+        "shim.fpCancelled || result === PamResult.Error",
+    )
+
+    # 8. Park camera after 2 failed face recognition attempts and add wakeFaceAuth()
+    old_note_fp = (
+        "    function noteFpFailure() {\n"
+        "        if (!shim.armWhenReady || shim.unlocked || shim.fpCancelled || shim.fpAsleep)\n"
+        "            return;\n"
+        "        var instant = shim.fpArmTs > 0 && (Date.now() - shim.fpArmTs) < shim.fpInstantFailMs;\n"
+        "        if (instant && shim.fpWakeTs > 0 && (Date.now() - shim.fpWakeTs) < shim.fpWakeGraceMs) {\n"
+        "            // the sensor is still waking: retry without a red scan or a count\n"
+        "            rearmTimer.restart();\n"
+        "            return;\n"
+        "        }\n"
+        "        if (!instant) {\n"
+        "            shim.fpFastFails = 0;\n"
+        "            shim.fingerprintState = \"fail\";\n"
+        "            rearmTimer.restart();\n"
+        "            return;\n"
+        "        }\n"
+        "        shim.fpFastFails++;\n"
+        "        if (shim.fpFastFails < 3) {\n"
+        "            // A couple of instant refusals can be a device still settling after\n"
+        "            // resume; give it the normal 1s before concluding it is held.\n"
+        "            shim.fingerprintState = \"fail\";\n"
+        "            rearmTimer.restart();\n"
+        "            return;\n"
+        "        }\n"
+        "        shim.fpUnavailable = true;\n"
+        "        shim.fingerprintState = \"unavailable\";\n"
+        "        console.warn(\"[fp] sensor claim held; parking fingerprint, backing off\", shim.fpBackoffMs, \"ms\");\n"
+        "        fpProbeTimer.restart();\n"
+        "    }"
+    )
+    new_note_fp = (
+        "    function wakeFaceAuth() {\n"
+        "        if (!shim.fpUnavailable || !shim.armWhenReady || !shim.loginSessionActive ||\n"
+        "                shim.unlocked || shim.fpAsleep || shim.fpCancelled || !shim.fingerprintReady)\n"
+        "            return false;\n"
+        "        if (shim.fpPausedTs > 0 && (Date.now() - shim.fpPausedTs) < 2000)\n"
+        "            return false;\n"
+        "        shim.sddm.retryFaceAuth();\n"
+        "        return true;\n"
+        "    }\n\n"
+        "    // After 2 face scan failures, park biometric auth so password entry is prioritized.\n"
+        "    function noteFpFailure() {\n"
+        "        if (!shim.armWhenReady || shim.unlocked || shim.fpCancelled || shim.fpAsleep)\n"
+        "            return;\n"
+        "        var instant = shim.fpArmTs > 0 && (Date.now() - shim.fpArmTs) < shim.fpInstantFailMs;\n"
+        "        if (instant && shim.fpWakeTs > 0 && (Date.now() - shim.fpWakeTs) < shim.fpWakeGraceMs) {\n"
+        "            rearmTimer.restart();\n"
+        "            return;\n"
+        "        }\n"
+        "        shim.fpFailureCount++;\n"
+        "        if (shim.fpFailureCount >= 2) {\n"
+        "            shim.fpUnavailable = true;\n"
+        "            shim.fpPausedTs = Date.now();\n"
+        "            shim.fingerprintState = \"unavailable\";\n"
+        "            console.warn(\"[fp] face recognition failed twice; parking camera to prioritize password\");\n"
+        "            return;\n"
+        "        }\n"
+        "        shim.fingerprintState = \"fail\";\n"
+        "        rearmTimer.restart();\n"
+        "    }"
+    )
+    if "function wakeFaceAuth()" not in text:
+        if old_note_fp in text:
+            text = text.replace(old_note_fp, new_note_fp, 1)
+        else:
+            prev_note_fp = (
+                "    // After 2 face scan failures, park biometric auth so password entry is prioritized.\n"
+                "    function noteFpFailure() {\n"
+                "        if (!shim.armWhenReady || shim.unlocked || shim.fpCancelled || shim.fpAsleep)\n"
+                "            return;\n"
+                "        var instant = shim.fpArmTs > 0 && (Date.now() - shim.fpArmTs) < shim.fpInstantFailMs;\n"
+                "        if (instant && shim.fpWakeTs > 0 && (Date.now() - shim.fpWakeTs) < shim.fpWakeGraceMs) {\n"
+                "            rearmTimer.restart();\n"
+                "            return;\n"
+                "        }\n"
+                "        shim.fpFailureCount++;\n"
+                "        if (shim.fpFailureCount >= 2) {\n"
+                "            shim.fpUnavailable = true;\n"
+                "            shim.fingerprintState = \"unavailable\";\n"
+                "            console.warn(\"[fp] face recognition failed twice; parking camera to prioritize password\");\n"
+                "            return;\n"
+                "        }\n"
+                "        shim.fingerprintState = \"fail\";\n"
+                "        rearmTimer.restart();\n"
+                "    }"
+            )
+            text = replace_once(text, prev_note_fp, new_note_fp, "SddmShim noteFpFailure upgrade")
+
+    return write_if_changed(path, text)
+
+
+def patch_fingerprint_scan(path: Path) -> bool:
+    text = path.read_text(encoding="utf-8")
+    old_ridges = (
+        "    // a stroked fingerprint (9 Lucide ridges in a 24x24 box), scaled to fit and\n"
+        "    // coloured by `col`. Vector, so it stays crisp at any sensor size.\n"
+        "    component Ridges: Shape {\n"
+        "        id: sh\n"
+        "        property color col: \"white\"\n"
+        "        property real k: width / 24\n"
+        "        antialiasing: true\n"
+        "        transform: Scale { xScale: sh.k; yScale: sh.k }\n"
+        "        ShapePath {\n"
+        "            strokeColor: sh.col\n"
+        "            fillColor: \"transparent\"\n"
+        "            strokeWidth: 2 / sh.k\n"
+        "            capStyle: ShapePath.RoundCap\n"
+        "            joinStyle: ShapePath.RoundJoin\n"
+        "            PathSvg { path: \"M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4\" }\n"
+        "            PathSvg { path: \"M14 13.12c0 2.38 0 6.38-1 8.88\" }\n"
+        "            PathSvg { path: \"M17.29 21.02c.12-.6.43-2.3.5-3.02\" }\n"
+        "            PathSvg { path: \"M2 12a10 10 0 0 1 18-6\" }\n"
+        "            PathSvg { path: \"M2 16h.01\" }\n"
+        "            PathSvg { path: \"M21.8 16c.2-2 .131-5.354 0-6\" }\n"
+        "            PathSvg { path: \"M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2\" }\n"
+        "            PathSvg { path: \"M8.65 22c.21-.66.45-1.32.57-2\" }\n"
+        "            PathSvg { path: \"M9 6.8a6 6 0 0 1 9 5.2v2\" }\n"
+        "        }\n"
+        "    }"
+    )
+    new_face = (
+        "    // iOS Face ID style glyph in a 24x24 box, scaled to fit and\n"
+        "    // coloured by `col`. Vector, so it stays crisp at any sensor size.\n"
+        "    component FaceGlyph: Shape {\n"
+        "        id: sh\n"
+        "        property color col: \"white\"\n"
+        "        property real k: width / 24\n"
+        "        antialiasing: true\n"
+        "        transform: Scale { xScale: sh.k; yScale: sh.k }\n"
+        "        ShapePath {\n"
+        "            strokeColor: sh.col\n"
+        "            fillColor: \"transparent\"\n"
+        "            strokeWidth: 2 / sh.k\n"
+        "            capStyle: ShapePath.RoundCap\n"
+        "            joinStyle: ShapePath.RoundJoin\n"
+        "            // Face outline brackets\n"
+        "            PathSvg { path: \"M3 8V6a3 3 0 0 1 3-3h2\" }\n"
+        "            PathSvg { path: \"M16 3h2a3 3 0 0 1 3 3v2\" }\n"
+        "            PathSvg { path: \"M21 16v2a3 3 0 0 1-3 3h-2\" }\n"
+        "            PathSvg { path: \"M8 21H6a3 3 0 0 1-3-3v-2\" }\n"
+        "            // Eyes\n"
+        "            PathSvg { path: \"M9 9.5v2\" }\n"
+        "            PathSvg { path: \"M15 9.5v2\" }\n"
+        "            // Nose\n"
+        "            PathSvg { path: \"M12 10.5v2.2a0.8 0.8 0 0 0 0.8 0.8\" }\n"
+        "            // Smile\n"
+        "            PathSvg { path: \"M8.5 16.2a4.5 4.5 0 0 0 7 0\" }\n"
+        "        }\n"
+        "    }\n\n"
+        "    component Ridges: FaceGlyph {}"
+    )
+    text = replace_once(text, old_ridges, new_face, "FingerprintScan FaceGlyph", "component FaceGlyph:")
+    text = replace_once(text, "width: root.sizePx * 0.56", "width: root.sizePx * 0.58", "FingerprintScan sizePx")
+    return write_if_changed(path, text)
+
+
+def patch_lock_shell(path: Path) -> bool:
+    text = path.read_text(encoding="utf-8")
+    text = replace_once(
+        text,
+        'text: ov.unavailable ? I18n.tr("Fingerprint unavailable — use your password")\n'
+        '                    : ov.ph === "success" ? I18n.tr("Unlocked")\n'
+        '                    : (ov.ph === "fail" ? I18n.tr("Not recognized") : I18n.tr("Reading\\u2026"))',
+        'text: ov.unavailable ? I18n.tr("Face ID paused — use your password")\n'
+        '                    : ov.ph === "success" ? I18n.tr("Unlocked")\n'
+        '                    : (ov.ph === "fail" ? I18n.tr("Not recognized") : I18n.tr("Face ID\\u2026"))',
+        "lock_shell Face ID overlay text",
+        'Face ID paused — use your password',
+    )
+
+    old_retry_wrap = (
+        "                        AuthRetryInput {\n"
+        "                            id: authRetryInput\n"
+        "                            anchors.fill: parent\n"
+        "                            retryTarget: sddmShim\n"
+        "                            passwordScope: themeSurface.item\n"
+        "                            retryAllowed: sddmShim.authRetryInputAllowed\n\n"
+        "                            Loader {\n"
+        "                                id: themeSurface\n"
+        "                                anchors.fill: parent\n"
+        "                                focus: true\n"
+        "                                sourceComponent: shellRoot.componentActive ? contributionComponent : themeComponent\n"
+        "                                onLoaded: lockSurface.focusTheme()\n"
+        "                                // keyboards that return after a paused session never reactivate the window\n"
+        "                                onActiveFocusChanged: {\n"
+        "                                    if (!activeFocus)\n"
+        "                                        lockSurface.focusTheme();\n"
+        "                                }\n"
+        "                            }\n"
+        "                            Loader {\n"
+        "                                anchors.fill: parent\n"
+        "                                sourceComponent: fpOverlayComponent\n"
+        "                            }\n"
+        "                        }"
+    )
+    new_retry_wrap = (
+        "                        Item {\n"
+        "                            id: faceWakeWatcher\n"
+        "                            anchors.fill: parent\n"
+        "                            property bool motionSeen: false\n"
+        "                            property point lastMotionPoint: Qt.point(-1, -1)\n"
+        "                            Keys.priority: Keys.BeforeItem\n"
+        "                            Keys.onPressed: (event) => {\n"
+        "                                sddmShim.wakeFaceAuth()\n"
+        "                                event.accepted = false\n"
+        "                            }\n"
+        "                            HoverHandler {\n"
+        "                                onPointChanged: {\n"
+        "                                    const pos = point.position\n"
+        "                                    if (!faceWakeWatcher.motionSeen) {\n"
+        "                                        faceWakeWatcher.motionSeen = true\n"
+        "                                        faceWakeWatcher.lastMotionPoint = pos\n"
+        "                                        return\n"
+        "                                    }\n"
+        "                                    if (faceWakeWatcher.lastMotionPoint.x === pos.x &&\n"
+        "                                            faceWakeWatcher.lastMotionPoint.y === pos.y)\n"
+        "                                        return\n"
+        "                                    faceWakeWatcher.lastMotionPoint = pos\n"
+        "                                    sddmShim.wakeFaceAuth()\n"
+        "                                }\n"
+        "                            }\n"
+        "                            MouseArea {\n"
+        "                                anchors.fill: parent\n"
+        "                                z: 2147483647\n"
+        "                                acceptedButtons: Qt.AllButtons\n"
+        "                                onPressed: (mouse) => {\n"
+        "                                    sddmShim.wakeFaceAuth()\n"
+        "                                    mouse.accepted = false\n"
+        "                                }\n"
+        "                            }\n"
+        "                            AuthRetryInput {\n"
+        "                                id: authRetryInput\n"
+        "                                anchors.fill: parent\n"
+        "                                retryTarget: sddmShim\n"
+        "                                passwordScope: themeSurface.item\n"
+        "                                retryAllowed: sddmShim.authRetryInputAllowed\n\n"
+        "                                Loader {\n"
+        "                                    id: themeSurface\n"
+        "                                    anchors.fill: parent\n"
+        "                                    focus: true\n"
+        "                                    sourceComponent: shellRoot.componentActive ? contributionComponent : themeComponent\n"
+        "                                    onLoaded: lockSurface.focusTheme()\n"
+        "                                    // keyboards that return after a paused session never reactivate the window\n"
+        "                                    onActiveFocusChanged: {\n"
+        "                                        if (!activeFocus)\n"
+        "                                            lockSurface.focusTheme();\n"
+        "                                    }\n"
+        "                                }\n"
+        "                                Loader {\n"
+        "                                    anchors.fill: parent\n"
+        "                                    sourceComponent: fpOverlayComponent\n"
+        "                                }\n"
+        "                            }\n"
+        "                        }"
+    )
+    text = replace_once(text, old_retry_wrap, new_retry_wrap, "lock_shell faceWakeWatcher", "id: faceWakeWatcher")
+    return write_if_changed(path, text)
+
+
+def patch_orbital_theme(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    text = path.read_text(encoding="utf-8")
+
+    old_hint = (
+        "    readonly property string fpHintText: {\n"
+        "        if (root.fpState === \"success\") return I18n.tr(\"ACCESS GRANTED ✦\")\n"
+        "        if (root.fpState === \"fail\")    return I18n.tr(\"SCAN DENIED ✦ TYPE YOUR KEY\")\n"
+        "        if (root.fpState === \"scanning\") return I18n.tr(\"SENSOR ACTIVE ✦ TOUCH OR TYPE\")\n"
+        "        return I18n.tr(\"TOUCH SENSOR ✦ TO UNLOCK\")\n"
+        "    }"
+    )
+    new_hint = (
+        "    readonly property string fpHintText: {\n"
+        "        if (root.fpState === \"success\") return I18n.tr(\"ACCESS GRANTED ✦\")\n"
+        "        if (root.fpState === \"fail\")    return I18n.tr(\"SCAN MISSED ✦ DOUBLE SPACE TO SCAN\")\n"
+        "        if (root.fpState === \"unavailable\") return I18n.tr(\"FACE PAUSED ✦ DOUBLE SPACE TO RETRY\")\n"
+        "        if (root.fpState === \"scanning\") return I18n.tr(\"LOOK AT CAMERA ✦ OR TYPE PASSWORD\")\n"
+        "        return I18n.tr(\"DOUBLE SPACE ✦ TO SCAN FACE\")\n"
+        "    }"
+    )
+    text = replace_once(text, old_hint, new_hint, "orbital fpHintText", "DOUBLE SPACE ✦ TO SCAN FACE")
+
+    old_input = "                    Keys.onReturnPressed: (event) => { event.accepted = passInput.text.length > 0; startLoginSequence() }"
+    new_input = (
+        "                    property real lastSpacePress: 0\n"
+        "                    Keys.onReturnPressed: (event) => { event.accepted = passInput.text.length > 0; startLoginSequence() }\n"
+        "                    Keys.onPressed: (event) => {\n"
+        "                        if (event.key === Qt.Key_Space) {\n"
+        "                            var now = Date.now()\n"
+        "                            if (now - lastSpacePress < 600) {\n"
+        "                                event.accepted = true\n"
+        "                                passInput.text = passInput.text.replace(/\\s+$/, \"\")\n"
+        "                                lastSpacePress = 0\n"
+        "                                if (typeof sddm !== \"undefined\" && typeof sddm.retryFaceAuth === \"function\") {\n"
+        "                                    sddm.retryFaceAuth()\n"
+        "                                }\n"
+        "                                return\n"
+        "                            }\n"
+        "                            lastSpacePress = now\n"
+        "                        }\n"
+        "                    }"
+    )
+    text = replace_once(text, old_input, new_input, "orbital double-space retry", "property real lastSpacePress:")
+
+    old_btn = (
+        "            Item {\n"
+        "                width: parent.width; height: 40 * s\n"
+        "                visible: !root.lockKeyPrompts || passInput.text.length > 0 || root.lockKeyButton !== \"\"\n"
+        "                Text {\n"
+        "                    id: loginBtn; anchors.right: parent.right; anchors.rightMargin: btnMa.containsMouse ? 25 * s : 0; text: passInput.text.length > 0 ? I18n.tr(\"UNLOCK\") : (root.lockKeyPrompts ? root.lockKeyButton : (root.touchInfo ? I18n.tr(\"TOUCH KEY\") : I18n.tr(\"TRY TOUCH ONLY\"))); font.family: outfitFont.name; font.pixelSize: 11 * s; font.letterSpacing: 4 * s; font.weight: Font.Bold; color: btnMa.containsMouse ? root.mainText : root.dimText; opacity: 1.0; Behavior on anchors.rightMargin { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }\n"
+        "                }\n"
+        "                Text { text: \"✦\"; anchors.left: loginBtn.right; anchors.leftMargin: 8 * s; anchors.verticalCenter: loginBtn.verticalCenter; color: root.mainText; opacity: btnMa.containsMouse ? 1.0 : 0; font.pixelSize: 10 * s; Behavior on opacity { NumberAnimation { duration: 200 } } }\n"
+        "                MouseArea { id: btnMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { if (root.lockKeyPrompts && passInput.text.length === 0) switchKeyMode(); else startLoginSequence() } }\n"
+        "            }"
+    )
+    new_btn = (
+        "            Item {\n"
+        "                width: parent.width; height: 40 * s\n"
+        "                visible: !root.lockKeyPrompts || passInput.text.length > 0 || root.lockKeyButton !== \"\" || root.fpVisible\n"
+        "                Text {\n"
+        "                    id: loginBtn; anchors.right: parent.right; anchors.rightMargin: btnMa.containsMouse ? 25 * s : 0; text: passInput.text.length > 0 ? I18n.tr(\"UNLOCK\") : (root.lockKeyPrompts ? (root.lockKeyButton !== \"\" ? root.lockKeyButton : (root.fpVisible ? I18n.tr(\"FACE OR PASSWORD\") : \"\")) : (root.touchInfo ? I18n.tr(\"TOUCH KEY\") : I18n.tr(\"TRY TOUCH ONLY\"))); font.family: outfitFont.name; font.pixelSize: 11 * s; font.letterSpacing: 4 * s; font.weight: Font.Bold; color: btnMa.containsMouse ? root.mainText : root.dimText; opacity: 1.0; Behavior on anchors.rightMargin { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }\n"
+        "                }\n"
+        "                Text { text: \"✦\"; anchors.left: loginBtn.right; anchors.leftMargin: 8 * s; anchors.verticalCenter: loginBtn.verticalCenter; color: root.mainText; opacity: btnMa.containsMouse ? 1.0 : 0; font.pixelSize: 10 * s; Behavior on opacity { NumberAnimation { duration: 200 } } }\n"
+        "                MouseArea { id: btnMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { if (root.lockKeyPrompts && passInput.text.length === 0) { if (root.lockKeyButton !== \"\") switchKeyMode(); else if (typeof sddm !== \"undefined\" && typeof sddm.retryFaceAuth === \"function\") sddm.retryFaceAuth(); } else startLoginSequence() } }\n"
+        "            }"
+    )
+    text = replace_once(text, old_btn, new_btn, "orbital FACE OR PASSWORD button", "FACE OR PASSWORD")
+
+    return write_if_changed(path, text)
+
+
+def main() -> int:
+    # Ryoku 2.1 handles Howdy natively in the password conversation when an IR
+    # camera passes face-ready.sh. On non-IR webcams face-ready.sh exits 1, so
+    # fall back to patching the parallel ryoku-lock conversation for Howdy.
+    face_ready = LOCK_DIR / "face-ready.sh"
+    if face_ready.is_file() and (
+        LOCK_DIR / "assets" / "pam" / "ryoku-lock-pw-facelock"
+    ).is_file():
+        res = subprocess.run([str(face_ready)], check=False)
+        if res.returncode == 0:
+            print("ryoku-qylock-howdy: using native Ryoku face-unlock support")
+            return 0
+
+    if not HOWDY_SO.is_file():
+        print(f"ryoku-qylock-howdy: {HOWDY_SO} not found; skipping", file=sys.stderr)
+        return 0
+    if not LOCK_DIR.is_dir():
+        print(f"ryoku-qylock-howdy: {LOCK_DIR} not found; skipping", file=sys.stderr)
+        return 0
+
+    changed = []
+    if patch_pam_service(LOCK_DIR / "assets" / "pam" / "ryoku-lock"):
+        changed.append("assets/pam/ryoku-lock")
+    if patch_sddm_shim(LOCK_DIR / "shim" / "SddmShim.qml"):
+        changed.append("shim/SddmShim.qml")
+    if patch_fingerprint_scan(LOCK_DIR / "FingerprintScan.qml"):
+        changed.append("FingerprintScan.qml")
+    if patch_lock_shell(LOCK_DIR / "lock_shell.qml"):
+        changed.append("lock_shell.qml")
+    if patch_orbital_theme(ORBITAL_QML):
+        changed.append("themes/clockwork/orbital/Main.qml")
+
+    if changed:
+        print("ryoku-qylock-howdy: patched " + ", ".join(changed))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,7 @@
+[Unit]
+Description=Sync cursor theme and size from ~/.config/ryoku/desktop.json
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/ryoku-cursor-sync

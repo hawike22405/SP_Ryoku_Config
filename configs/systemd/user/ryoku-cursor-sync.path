@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch Ryoku desktop.json for cursor changes
+
+[Path]
+PathChanged=%h/.config/ryoku/desktop.json
+
+[Install]
+WantedBy=default.target

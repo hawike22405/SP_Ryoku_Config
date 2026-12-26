@@ -1,0 +1,6 @@
+[ui]
+  section = "voice-typing"
+  update_interval = "daily"
+  update_system = "on"
+  wm_switch = ""
+  update_notifications = "both"

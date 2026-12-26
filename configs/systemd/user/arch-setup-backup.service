@@ -1,0 +1,9 @@
+[Unit]
+Description=Save Ryoku settings to Arch Setup
+ConditionPathExists=%h/Downloads/Arch Setup/Automation/arch-setup-backup.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I %h/.local/bin/arch-setup-backup
+Nice=15
+UMask=0077
+NoNewPrivileges=yes

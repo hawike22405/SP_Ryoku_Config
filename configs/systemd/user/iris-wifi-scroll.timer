@@ -1,0 +1,6 @@
+[Unit]
+Description=Maintain Iris Wi-Fi scrolling
+[Timer]
+OnStartupSec=30s
+[Install]
+WantedBy=timers.target

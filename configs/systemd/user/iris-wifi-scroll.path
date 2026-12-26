@@ -1,0 +1,6 @@
+[Unit]
+Description=Maintain Iris Wi-Fi scrolling
+[Path]
+PathChanged=%h/.local/state/ryoku/store/qml
+[Install]
+WantedBy=default.target
