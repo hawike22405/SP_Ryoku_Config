@@ -1,0 +1,49 @@
+import QtQuick
+import Quickshell
+import "../components"
+
+// The clipboard on one monitor: the clipboard chosen in Hub (kind `clipboard`),
+// else Ryoku's own ClipboardPanel. The shell builds this when the monitor's
+// clipboardOpen flag first rises and drops it after the close, so neither costs
+// anything while closed. A chosen clipboard is a controller: it opens on this
+// monitor while `active`, and its own dismiss resets the flag.
+Scope {
+    id: root
+
+    property var screen: null
+    property bool active: false
+
+    signal requestClose()
+
+    function sync() {
+        if (!host.usingContribution)
+            return;
+        if (root.active)
+            host.show(root.screen ? root.screen.name : "");
+        else
+            host.hide();
+    }
+
+    onActiveChanged: root.sync()
+
+    ComponentHost {
+        id: host
+        kind: "clipboard"
+        onUsingContributionChanged: root.sync()
+        builtin: Component {
+            ClipboardPanel {
+                screen: root.screen
+                active: root.active
+                onRequestClose: root.requestClose()
+            }
+        }
+    }
+
+    Connections {
+        target: host
+        function onShownChanged() {
+            if (host.usingContribution && !host.shown && root.active)
+                root.requestClose();
+        }
+    }
+}
