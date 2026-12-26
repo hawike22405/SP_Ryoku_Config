@@ -57,8 +57,6 @@ def plan(args):
 
 
 def validate(files):
-    if not shutil.which("ryoku") or not (CONFIG / "ryoku").is_dir():
-        raise SystemExit("Install Ryoku and log in once first.")
     for path in files:
         check(path)
         if path.is_relative_to(CONFIG):
@@ -109,6 +107,8 @@ def main():
         restore(args.restore)
         print("Restored files. Reopen apps or log back in.")
         return
+    if not shutil.which("ryoku") or not (CONFIG / "ryoku").is_dir():
+        raise SystemExit("Install Ryoku and log in once first.")
     files = plan(args)
     validate(files)
     changes = {path: data for path, data in files.items() if not path.exists() or path.read_bytes() != data}
