@@ -1,0 +1,10 @@
+# Managed by iris-persist.py
+[Unit]
+Description=Watch Iris Wi-Fi QML replacements
+
+[Path]
+PathChanged=/usr/share/ryostore/subshells/iris/qml/inir/modules/iris/components/IrisNetworkList.qml
+Unit=iris-wifi-scroll-guard.service
+
+[Install]
+WantedBy=multi-user.target

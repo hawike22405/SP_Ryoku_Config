@@ -1,0 +1,18 @@
+Your key sound profiles. Each folder here is one profile, picked by name in
+Settings > Plugins > Key sounds; a folder named like a shipped profile
+replaces it.
+
+From a Mechvibes pack (mechvibes.com, or github.com/hainguyents13/mechvibes
+src/audio): unpack it anywhere, then
+
+    ryoku-keysounds-import <pack-dir> --name <profile>
+
+cuts it into a folder here. Or make one by hand: short .wav/.ogg files named
+
+    down-1.wav down-2.wav ...     any key press (one is picked at random)
+    up-1.wav ...                  key release
+    space-1.wav enter-1.wav backspace-1.wav       those keys
+    space-up-1.wav enter-up-1.wav backspace-up-1.wav   their releases
+
+A missing role falls back to down (or up). The shipped profiles are a good
+starting point to copy from: /usr/share/ryoku/keysounds.
