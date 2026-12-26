@@ -1,0 +1,6 @@
+#!/bin/bash
+# Disable WiFi power save to prevent BT/WiFi coexistence stutter
+# on MediaTek MT7921 combo chip
+if [ "$2" = "up" ] || [ "$2" = "connectivity-change" ]; then
+    iw dev wlan0 set power_save off 2>/dev/null
+fi

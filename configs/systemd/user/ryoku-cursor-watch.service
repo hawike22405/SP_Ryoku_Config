@@ -1,0 +1,16 @@
+[Unit]
+Description=Re-apply Ryoku cursor theme on sleep resume, lock, and unlock
+ConditionUser=!@system
+PartOf=ryoku-session.target
+After=ryoku-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/ryoku-cursor-watch
+Restart=always
+RestartSec=2
+Slice=session.slice
+
+[Install]
+WantedBy=ryoku-session.target

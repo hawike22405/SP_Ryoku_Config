@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><title>Zen 4K60 playback check</title>
+<style>body{background:#101623;color:white;font:18px system-ui;text-align:center}video{max-width:96vw;height:67vh}button{padding:10px 20px;font:inherit}p{margin:8px}</style>
+<button onclick="run('av1.mp4')">Play AV1</button> <button onclick="run('vp9.webm')">Play VP9</button>
+<p id="statusline">Choose a 10-second 4K60 clip. Keep this tab visible.</p>
+<video id="v" muted playsinline></video><div id="results"></div>
+<script>
+const video=document.querySelector('video'),line=document.querySelector('#statusline');
+let start,clip;
+function run(file){
+ clip=file; start=0; video.src=file;
+ video.play().catch(e=>line.textContent=e.message);
+}
+video.onplaying=()=>{if(!start)start=performance.now()};
+function stats(){
+ const q=video.getVideoPlaybackQuality();
+ return clip+' · '+video.videoWidth+' × '+video.videoHeight+' · 60 fps source · '+q.droppedVideoFrames+' dropped / '+q.totalVideoFrames+' frames · '+((performance.now()-start)/1000).toFixed(1)+' s elapsed'
+}
+video.ontimeupdate=()=>{if(start)line.textContent=stats()};
+video.onended=()=>{const row=document.createElement('p');row.textContent=stats();document.querySelector('#results').append(row);line.textContent='Complete. Choose another clip or close the window.'};
+</script>

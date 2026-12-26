@@ -1,0 +1,31 @@
+module stage.services
+singleton AppSearch 1.0 AppSearch.qml
+singleton AppUsage 1.0 AppUsage.qml
+singleton Battery 1.0 Battery.qml
+singleton DateTime 1.0 DateTime.qml
+singleton DesktopEntries 1.0 DesktopEntries.qml
+singleton HyprlandData 1.0 HyprlandData.qml
+singleton HyprlandSettings 1.0 HyprlandSettings.qml
+singleton KdeConnectService 1.0 KdeConnectService.qml
+singleton KeyringStorage 1.0 KeyringStorage.qml
+singleton MaterialThemeLoader 1.0 MaterialThemeLoader.qml
+singleton Network 1.0 Network.qml
+singleton Notifications 1.0 Notifications.qml
+NotesDocumentFile 1.0 notes/NotesDocumentFile.qml
+singleton NotesLinkPreview 1.0 notes/NotesLinkPreview.qml
+singleton NotesRevisions 1.0 notes/NotesRevisions.qml
+singleton NotesService 1.0 NotesService.qml
+NotesStore 1.0 notes/NotesStore.qml
+singleton NotesSync 1.0 notes/NotesSync.qml
+singleton PresetStore 1.0 PresetStore.qml
+singleton PresetTransition 1.0 PresetTransition.qml
+singleton OutlookService 1.0 OutlookService.qml
+singleton SoundService 1.0 SoundService.qml
+singleton TaskbarApps 1.0 TaskbarApps.qml
+singleton ThemePreviewCache 1.0 ThemePreviewCache.qml
+singleton TimerService 1.0 TimerService.qml
+singleton Translation 1.0 Translation.qml
+singleton TranslatorService 1.0 TranslatorService.qml
+singleton WallpaperLayout 1.0 WallpaperLayout.qml
+singleton Wallpapers 1.0 Wallpapers.qml
+singleton Weather 1.0 Weather.qml

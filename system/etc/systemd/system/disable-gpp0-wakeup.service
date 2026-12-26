@@ -1,0 +1,10 @@
+[Unit]
+Description=Disable GPP0 wakeup to prevent AMD PCIe suspend freeze
+After=default.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c "grep -q \"GPP0.*\\*enabled\" /proc/acpi/wakeup && echo GPP0 > /proc/acpi/wakeup || true"
+
+[Install]
+WantedBy=default.target

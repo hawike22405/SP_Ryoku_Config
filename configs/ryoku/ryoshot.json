@@ -1,0 +1,18 @@
+{
+  "blurRadius": 64,
+  "mosaicBlock": 12,
+  "zoomFactor": 2,
+  "copyOnSave": false,
+  "saveDir": "",
+  "delaySeconds": 0,
+  "recordMic": false,
+  "lastAction": "shot",
+  "beautifySeen": true,
+  "toolStyle": {
+    "rect": {
+      "color": "#e23b3b",
+      "width": 4,
+      "filled": false
+    }
+  }
+}
