@@ -1,0 +1,13 @@
+{
+  "bgBlur": 2,
+  "columns": 8,
+  "horizonColor": "#ffc777",
+  "horizonMode": "auto",
+  "matWidth": 144,
+  "overlayOpacity": 0.94,
+  "radius": 16,
+  "resultSettleMs": 360,
+  "showGreeting": true,
+  "showWeather": true,
+  "variant": "spotlight"
+}

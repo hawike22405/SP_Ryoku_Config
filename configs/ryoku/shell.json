@@ -1,0 +1,117 @@
+{
+  "audio": {
+    "volumeStep": 5
+  },
+  "barStyle": "iris",
+  "bars": {
+    "bottom_bar": {
+      "center_widgets": [],
+      "left_widgets": [],
+      "minimum_height": 0,
+      "reveal_by_default": true,
+      "right_widgets": []
+    },
+    "frame": {
+      "monitor_filter": []
+    },
+    "left_bar": {
+      "bottom_widgets": [
+        "RecordingIndicator",
+        "Tray",
+        "Screenshot",
+        "Wallpaper",
+        "Clipboard",
+        "Notifications",
+        "AudioInput",
+        "AudioOutput",
+        "Bluetooth",
+        "Network",
+        "Battery",
+        "Clock"
+      ],
+      "center_widgets": [
+        "HyprlandDock"
+      ],
+      "minimum_width": 0,
+      "reveal_by_default": true,
+      "top_widgets": [
+        "QuickSettings",
+        "HyprlandWorkspaces"
+      ]
+    },
+    "right_bar": {
+      "bottom_widgets": [],
+      "center_widgets": [],
+      "minimum_width": 0,
+      "reveal_by_default": true,
+      "top_widgets": []
+    },
+    "top_bar": {
+      "center_widgets": [],
+      "left_widgets": [],
+      "minimum_height": 0,
+      "reveal_by_default": true,
+      "right_widgets": []
+    },
+    "widgets": {
+      "quick_settings": {
+        "icon": "Arch"
+      }
+    }
+  },
+  "batteryAlerts": {
+    "criticalEnabled": true,
+    "criticalPercent": 10,
+    "enabled": true,
+    "warningEnabled": true,
+    "warningPercent": 25
+  },
+  "deckFrostEnabled": true,
+  "dock": {
+    "autohide": true,
+    "design": "shima",
+    "edge": "auto",
+    "edgeGap": 0,
+    "enabled": true,
+    "frost": true,
+    "labels": true,
+    "magnify": true,
+    "media": false,
+    "pinnedConfigured": true,
+    "python": {
+      "autohideTimeout": 1000,
+      "cascadeScale": true,
+      "enableScrolling": false,
+      "exclusive": false,
+      "floating": true,
+      "hoverScale": 180,
+      "onTop": true,
+      "opacity": 40,
+      "overrideBoundsCorrection": false,
+      "smartAutohide": true,
+      "visibleElements": 7
+    },
+    "revealOnEmpty": true,
+    "shadow": true,
+    "shima": {
+      "badges": true,
+      "launcher": true,
+      "magnifySize": 200,
+      "material": "inherit",
+      "notch": true,
+      "reserveSpace": true,
+      "revealOnEmpty": true,
+      "shape": "auto"
+    },
+    "size": 44,
+    "style": "islands"
+  },
+  "fontScale": 1.3,
+  "fontSize": 11,
+  "frameCorner": 8,
+  "frameEnabled": false,
+  "frameOpacity": 1,
+  "frameThickness": 2,
+  "osdOpacity": 1,
+  "osdRadius": 0
+}

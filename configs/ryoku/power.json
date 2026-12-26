@@ -1,0 +1,8 @@
+{
+  "chargeLimit": 100,
+  "profiles": {
+    "power-saver": {
+      "governor": "performance"
+    }
+  }
+}

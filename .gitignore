@@ -1,0 +1,28 @@
+# Never merge a raw backup into this export.
+History/
+Restore Firefox/
+.zen/
+.mozilla/
+*.sqlite*
+*.db
+*.log
+*.bak
+*.key
+*.pem
+.env*
+*.jsonlz4
+logins.json
+key4.db
+cookies.*
+sessionstore*
+profiles.ini
+*BrowserBackup*
+manifest.json
+STATUS.txt
+SHA256SUMS
+system/links.json
+system/var/
+home/.local/state/wireplumber/
+configs/ryoku/profile*
+configs/ryoku/keyring.json
+configs/fish/fish_variables
