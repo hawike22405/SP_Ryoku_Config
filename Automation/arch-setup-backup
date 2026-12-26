@@ -1,0 +1,198 @@
+#!/usr/bin/python3 -I
+"""Private, one-way Arch Setup mirror. No code is loaded from the backup."""
+import configparser, datetime, fcntl, hashlib, json, os, re, shutil, subprocess, sys, tempfile
+from pathlib import Path
+
+os.umask(0o077)
+home = Path.home()
+root = home/'Downloads/Arch Setup'
+if root.resolve()!=root or not (root/'Automation/arch-setup-backup.service').is_file():
+    sys.exit("Missing or relocated Arch Setup")
+os.chdir(root)
+lock = open('.backup.lock','a')
+fcntl.flock(lock,fcntl.LOCK_EX)
+stamp = datetime.datetime.now().astimezone()
+manifest = Path('manifest.json')
+old = json.loads(manifest.read_text()) if manifest.exists() else {}
+files, links, skipped = {}, {}, []
+def digest(p):
+    with p.open('rb') as f:
+        return hashlib.file_digest(f,'sha256').hexdigest()
+
+def safe(p):
+    if p.is_absolute() or '..' in p.parts or p.resolve()!=root/p:
+        raise ValueError(f'Unsafe backup destination {p}')
+    return p
+
+def collect(src,dest):
+    if src.is_symlink():
+        links[str(src)] = os.readlink(src)
+        if src.is_relative_to(home/'.local/share/icons') and src.is_file() and src.resolve().is_relative_to(home/'.local/share/icons'):
+            files[dest]=src.resolve()
+    elif src.is_dir():
+        for item in sorted(src.iterdir()):
+            if item.name in ('.git','__pycache__','node_modules','.cache') or item.name.endswith(('.lock','.bak','.tmp','~')) or '.malformed-' in item.name:
+                continue
+            collect(item,dest/item.name)
+    elif src.is_file():
+        if os.access(src,os.R_OK):
+            files[dest] = src
+        else:
+            skipped.append(str(src))
+
+def group(base,names,prefix):
+    for name in names.split():
+        for p in base.glob(name):
+            collect(p,Path(prefix)/p.relative_to(base))
+
+cfg = home/'.config'
+for must in ['ryoku/shell.json','hypr/user.lua','ryoku/desktop.json']:
+    jsonfile=cfg/must
+    if not jsonfile.stat().st_size:
+        sys.exit(f'Empty {must}')
+group(cfg,'''ryoku hypr quickshell qylock niri ryoku-terminal fastfetch gtk-3.0 gtk-4.0
+kitty alacritty ghostty fish zsh bash nvim starship starship.toml matugen btop cava
+yazi zathura qt6ct environment.d wireplumber pipewire easyeffects pavucontrol.ini
+systemd/user tmux mpv xkb xdg-desktop-portal voxtype ryofiles/view.* autostart
+zen-flags.conf chrome-flags.conf chromium-flags.conf user-dirs.* yay''','configs')
+group(cfg,'mimeapps.list kdeglobals','system')
+group(home,'''.zshrc .zprofile .bashrc .bash_profile .profile .asoundrc .oh-my-zsh/custom
+.icons .local/bin/ryoku-* .local/lib/iris-wifi-scroll iris-diagnosis.*/reapply-patch.sh
+.local/share/easyeffects .local/share/icons .local/share/applications/*.desktop
+.local/state/wireplumber .local/state/hyprdrive .local/state/ryoku-nightlight*
+.local/state/ryoku-wallpaper .local/state/ryostore-app/state.json Pictures/Wallpapers''','home')
+for sub,patterns in [('share/ryoku','assets badge card-studio fastfetch keysounds kit plugins themes qylock-live-generation qylock-next subshells barstyles osds'),
+    ('state/ryoku','backlight bluetooth-power flags.json gamebar.json launcher-overrides hyprdrive-layouts stage-walls.json ryostage/models store/*.json store/subshells/*.json store/lockscreens subshells/*/states.json store/qml/inir/modules/iris/components/IrisNetworkList.qml store/qml/inir/modules/iris/settings/IrisOptions.qml')]:
+    group(home/'.local'/sub,patterns,'home/.local/'+sub)
+group(Path('/'),'''etc/NetworkManager/conf.d etc/NetworkManager/dispatcher.d/99-wifi-powersave-off
+etc/alsa/conf.d etc/ryoku-release etc/UPower/*.conf etc/keyd etc/sysctl.d etc/modprobe.d etc/udev/rules.d etc/systemd/logind.conf.d
+etc/systemd/system/iris-wifi-scroll-guard.* etc/systemd/system/disable-gpp0-wakeup.service
+etc/pam.d/sddm etc/pam.d/sudo etc/pam.d/system-auth etc/pam.d/ryoku-lock
+etc/sddm.conf.d etc/bluetooth/*.conf etc/security/limits.d etc/pipewire etc/wireplumber
+etc/pulse/client.conf var/lib/alsa/asound.state etc/ryoku/default-kernel''','system')
+for path in ['/etc/howdy','/var/lib/iris-wifi-scroll']:
+    if not os.access(path,os.R_OK):
+        skipped.append(path)
+zen=home/'.zen'
+profile=configparser.ConfigParser(interpolation=None)
+profile.read(zen/'installs.ini')
+for sec in profile.sections():
+    folder=zen/profile[sec]['Default']
+    if not folder.resolve().is_relative_to(zen) or not folder.is_dir():
+        continue
+    out=Path('home/.zen')/folder.name
+    group(folder,'chrome user.js',out)
+    prefs=folder/'prefs.js'
+    if prefs.is_file():
+        files[out/'appearance.js']=''.join(line for line in prefs.read_text().splitlines(True)
+          if re.match(r'^user_pref\("zen\.(tabs\.|view\.|workspaces\.(indicator-position|show-workspace-indicator|continue-where-left-off))',line)).encode()
+        files[out/'playback.js']=''.join(line for line in prefs.read_text().splitlines(True)
+          if re.match(r'^user_pref\("(media\.(hardware-video-decoding|ffmpeg|av1|rdd-ffmpeg|vpx)|gfx\.webrender\.|layers\.acceleration\.)',line)).encode()
+if Path('/var/lib/pacman/db.lck').exists():
+    sys.exit('Package transaction in progress. Retry later.')
+for name,opt in [('all','-Q'),('explicit','-Qe'),('aur','-Qm'),('native-explicit','-Qen')]:
+    data=subprocess.check_output(['/usr/bin/pacman',opt])
+    files[Path(f'packages/pkglist-{name}.txt')]=data
+    if name=='all':
+        files[Path('packages/pkglist-ryoku.txt')]=b''.join(l for l in data.splitlines(True) if l.startswith((b'ryoku',b'ryo',b'quickshell')))
+files[Path('packages/transactions.txt')]=b''.join(l for l in Path('/var/log/pacman.log').read_bytes().splitlines(True) if re.search(rb'\[ALPM\] (installed|removed|upgraded|downgraded|reinstalled) ',l))
+for link in sorted(Path('/etc/systemd/system').glob('*.*ts/*')):
+    if link.is_symlink():
+        links[str(link)]=os.readlink(link)
+files[Path('system/links.json')]=json.dumps(links,indent=2,sort_keys=True).encode()
+def signature(p):
+    s=p.stat()
+    return [s.st_size,s.st_mtime_ns,s.st_ctime_ns,s.st_mode & 0o777]
+def redact(data):
+    if isinstance(data,dict):
+        return {k:('' if re.fullmatch('api_?key|access_?token|refresh_?token|password|secret',k,re.I) and isinstance(v,str) else redact(v)) for k,v in data.items()}
+    if isinstance(data,list):
+        return list(map(redact,data))
+    return data
+
+with tempfile.TemporaryDirectory(dir=root) as tmp:
+    new={}
+    changes=[]
+    for p,src in files.items():
+        prev=old.get(str(p))
+        sig=signature(src) if isinstance(src,Path) else hashlib.sha256(src).hexdigest()
+        if prev and prev['source']==sig and p.is_file() and not p.is_symlink() and prev['copy']==signature(p):
+            new[str(p)]=prev
+            continue
+        safe(p)
+        q=Path(tmp)/p
+        q.parent.mkdir(parents=True,exist_ok=True)
+        if isinstance(src,Path):
+            shutil.copy2(src,q)
+            if signature(src)!=sig:
+                sys.exit(f'Changed during copy: {src}. Will retry.')
+            if p.is_relative_to('configs/ryoku') and p.suffix=='.json':
+                val=json.loads(q.read_bytes())
+                clean=redact(val)
+                if val!=clean:
+                    q.write_text(json.dumps(clean,indent=2))
+        else:
+            q.write_bytes(src)
+        h=digest(q)
+        if not p.is_file() or h!=digest(p) or signature(q)[3]!=signature(p)[3]:
+            changes.append(p)
+        new[str(p)]={'source':sig,'sha256':h}
+    obsolete=[safe(Path(k)) for k in old.keys()-new.keys() if k.split('/')[0] in ('home','system','configs','packages') and Path(k).is_file()]
+    if old and len(obsolete)>max(25,len(old)//4):
+        sys.exit('Large removal detected. Check source folders before refreshing.')
+    history=Path('History')/stamp.strftime('%Y%m%d-%H%M%S-%f')
+    for p in changes+obsolete:
+        if p.exists() and old:
+            dest=safe(history/p)
+            dest.parent.mkdir(parents=True,exist_ok=True)
+            shutil.copy2(p,dest)
+    for p in changes:
+        p.parent.mkdir(parents=True,exist_ok=True)
+        os.replace(Path(tmp)/p,p)
+    for p in obsolete:
+        p.unlink()
+    for k,v in new.items():
+        if 'copy' not in v:
+            v['copy']=signature(Path(k))
+    def publish(p,data):
+        f=Path(tmp)/p
+        f.write_text(data)
+        os.replace(f,p)
+    if old!=new or not Path('SHA256SUMS').exists():
+        publish(manifest,json.dumps(new,sort_keys=True,indent=1))
+        publish(Path('SHA256SUMS'),''.join(f"{new[k]['sha256']}  {k}\n" for k in sorted(new)))
+    def read(name):
+        path=Path(name)
+        return path.read_text().strip() if path.is_file() else ''
+    def setting(name):
+        return json.loads(read('configs/ryoku/'+name+'.json') or '{}')
+    eq=setting('equalizer')
+    cursor=setting('desktop').get('desktop',{}).get('cursor',{})
+    ee=read('configs/easyeffects/db/easyeffectsrc')
+    preset=next((l.split('=',1)[1] for l in ee.splitlines() if l.startswith('lastLoadedOutputPreset=')),'unspecified')
+    report=f"""# Saved settings
+
+| Item | Last saved value |
+| --- | --- |
+| Shell | {setting('shell').get('barStyle')} |
+| Cursor | {cursor.get('theme')} · {cursor.get('size')} |
+| Wallpaper state | {Path(read('home/.local/state/ryoku-wallpaper')).name} |
+| Power profile | {setting('power-profile').get('profile')} |
+| Ryoku EQ | {eq.get('preset')} · enabled = {eq.get('on')} |
+| EQ bands 1–10 | {', '.join(str(eq.get('b'+str(i),'?')) for i in range(1,11))} |
+| EasyEffects last output preset | {preset} |
+
+## Installed versions
+
+```text
+{chr(10).join(line for line in read('packages/pkglist-all.txt').splitlines() if line.split()[0] in ('ryoku','ryoku-shell','hyprland','linux-cachyos','linux-cachyos-lts','easyeffects','pipewire','wireplumber','howdy-next','zen-browser-bin','nvidia-utils'))}
+```
+"""
+    if read('CURRENT.md')!=report.strip():
+        publish(Path('CURRENT.md'),report)
+    summary=f"Last successful check {stamp.isoformat()}\n{len(new)} files, {len(changes)} written, {len(obsolete)} retired\nUnavailable: {', '.join(skipped) or 'none'}\n"
+    publish(Path('STATUS.txt'),summary)
+    print(summary)
+    for d in sorted(Path('History').glob('????????-??????-??????'))[:-30]:
+        if re.fullmatch(r'\d{8}-\d{6}-\d{6}',d.name) and d.is_dir() and not d.is_symlink():
+            shutil.rmtree(d)
