@@ -80,8 +80,14 @@ def restore(backup):
     if backup.parent != HOME / ".local/state/sp-ryoku" or not backup.name.startswith("backup-"):
         raise SystemExit("Use the backup directory printed at installation.")
     manifest = json.loads((backup / "files.json").read_text())
-    for name in manifest:
+    for name, existed in manifest.items():
         check(HOME / name)
+        original = backup / "original" / name
+        if existed and (not original.is_file() or original.resolve() != original):
+            raise SystemExit(f"Missing or invalid backup file: {name}")
+    for name, existed in manifest.items():
+        if existed:
+            (HOME / name).parent.mkdir(parents=True, exist_ok=True)
     for name, existed in manifest.items():
         path = HOME / name
         if existed:
