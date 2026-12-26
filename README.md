@@ -77,5 +77,19 @@ Cargo downloads locked dependencies on the first build. Keep the checkout togeth
 
 - Preview the optional private backup with `target/release/arch-setup-backup --check` after placing the backup in `~/Downloads/Arch Setup`. Run `bash Automation/install.sh` from that folder to install the daily backup. Keep the resulting mirror private.
 - The cursor services expect the compiled `ryoku-cursor-sync` and `ryoku-cursor-watch` binaries in `~/.local/bin`. Copy both there before enabling those units.
-- Use `target/release/iris-persist check` for a read-only compatibility check. The legacy Iris watcher, diagnostic patch and Howdy helper are optional recovery tools. Leave them disabled on a working desktop. The system guard and the user watcher target different Iris copies.
+- Use `target/release/iris-persist check` for a read-only compatibility check. The diagnostic patch and Howdy helper are optional recovery tools. Leave them disabled on a working desktop. The system guard and the user watcher target different Iris copies.
 - Existing Python backups with `files.json` can be restored with the Rust installer. Keep Python installed for upstream modules that still require it.
+
+### Keep Iris Wi-Fi scrolling after a reload
+
+If the Iris Wi-Fi panel stops at eight networks, run these commands from the checkout as your desktop user after activating Iris.
+
+```bash
+cargo build --release --locked --bin iris-watch
+./target/release/iris-watch
+systemctl --user is-active iris-wifi-scroll.path
+```
+
+The Rust helper backs up a recognized original beside the runtime file as `IrisNetworkList.qml.before-scroll`. A startup hook checks the list before the shell starts. A user path unit watches the parent directory and waits two seconds after Ryoku replaces the unpacked Iris copy. Neither hook restarts the shell. Unknown revisions are skipped. The system guard watches a separate packaged copy.
+
+If the panel was already open, run `ryoku reload` once and reopen Wi-Fi. Test with enough networks to overflow the panel. To stop future checks and remove the matching drop-ins, run `./target/release/iris-watch --disable`. This leaves the current runtime list in place until Ryoku rebuilds it.
