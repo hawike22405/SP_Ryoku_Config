@@ -2,6 +2,53 @@
 
 Selected settings from my Ryoku Hyperion desktop. Changes are proposed through pull requests for manual review.
 
+## Desktop preview
+
+[![Iris desktop with the rainy city wallpaper, dock and audio visualizer](demos/desktop.png)](demos/desktop.png)
+
+[Watch the 51-second desktop walkthrough](demos/walkthrough.mp4) · [Ryoku Settings and the Ruby Halo card](demos/settings.png) · [Iris control center](demos/controls.png)
+
+## Download and install
+
+Start with Ryoku Hyperion 2.1, Python 3 and a regular desktop account. Sign in once so Ryoku creates its configuration. Use a terminal in that session without sudo.
+
+```bash
+git clone --depth 1 https://github.com/hawike22405/SP_Ryoku_Config.git
+cd SP_Ryoku_Config
+python3 install.py
+```
+
+For a download without Git, choose **Code → Download ZIP**, extract the archive and open a terminal in the extracted folder. Run `python3 install.py` there. The full download includes animated wallpapers and video samples.
+
+The preview lists each file the installer will create or replace. To proceed, run
+
+```bash
+python3 install.py --apply
+```
+
+The installer copies the Fu-Hua-Taixu cursor, the Gojo and black cat wallpaper, three EasyEffects output presets, the Fastfetch logo and layout, and Kitty preferences. It backs up replaced files and prints a backup directory. Save that path. Reopen Kitty and EasyEffects after installation.
+
+### Match the preview
+
+1. Open **Ryoku Settings** with **Super + comma**. Under **Desktop → Bar**, select **Iris**. Install Iris through Ryostore first if needed. Set the bar and dock to auto-hide. Open the dock editor with **Super + Shift + D**.
+2. Search Settings for **cursor** and select **Fu-Hua-Taixu** at size **26**. Press **Super + W** and choose the Gojo and black cat video from `~/Pictures/Wallpapers/`. Other wallpapers are available in [the repository](home/Pictures/Wallpapers/).
+3. Open **Card Studio** and import [Ruby Halo Hover](Logos/Ruby-Halo-Hover.ryokuproject) for the card shown in the Settings screenshot.
+4. In EasyEffects, choose **Output → Presets** and select a preset for your headphones. For the Ryoku equalizer, choose **Custom** and set the ten bands in order to **4, 3, 3, 2, 4, 4, 0, 0, 1, 4**. The [saved EQ](configs/ryoku/equalizer.json) shows the current values.
+
+### Optional Hyprland rules
+
+Preview with `python3 install.py --hyprland`. To include the Kitty opacity and Nautilus tiling rules, run `python3 install.py --apply --hyprland`. This replaces your existing `~/.config/hypr/user.lua` with those two rules. To retain your own rules, copy the two window rule blocks from [user.lua](configs/hypr/user.lua) manually. Log out and back in to load the changes.
+
+### Undo the installation
+
+Use the exact backup path printed by the installer. Replace `backup-EXAMPLE` below with its directory name.
+
+```bash
+python3 install.py --restore "$HOME/.local/state/sp-ryoku/backup-EXAMPLE"
+```
+
+This restores replaced files and removes files created by that run. Save any later edits first. Reverse manual Settings choices in the same panels.
+
 ## Hardware and desktop
 
 | Component | Configuration |
