@@ -1,4 +1,4 @@
-# Managed by iris-persist.py
+# Managed by iris-persist
 [Unit]
 Description=Watch Iris Wi-Fi QML replacements
 

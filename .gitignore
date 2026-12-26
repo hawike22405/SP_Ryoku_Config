@@ -26,3 +26,4 @@ home/.local/state/wireplumber/
 configs/ryoku/profile*
 configs/ryoku/keyring.json
 configs/fish/fish_variables
+/target/
