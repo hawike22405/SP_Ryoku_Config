@@ -1,0 +1,22 @@
+{
+  "inir": {
+    "iris": {
+      "bar": {
+        "autoHide": true,
+        "margin": 0,
+        "reserveSpace": false,
+        "revealOnEmpty": false
+      },
+      "dock": {
+        "autoHide": true,
+        "reserveSpace": false,
+        "revealOnEmpty": false
+      },
+      "surround": {
+        "enable": false,
+        "radius": 0,
+        "thickness": 0
+      }
+    }
+  }
+}

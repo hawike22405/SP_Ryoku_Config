@@ -1,0 +1,18 @@
+[Presets]
+lastLoadedOutputPreset=Moondrop Aria 2
+
+[StreamInputs]
+visiblePage=pluginsPage
+
+[StreamOutputs]
+linkToVirtualSource=true
+mostUsedPresets=Moondrop Aria 2,Bose Noise Cancelling Headphones 700,Bang & Olufsen Beoplay E8 2.0
+plugins=equalizer#0,loudness#0,autotune#0
+usedPresets=Bang & Olufsen Beoplay E8 2.0:2,Bose Noise Cancelling Headphones 700:2,Moondrop Aria 2:2
+visiblePage=pluginsPage
+visiblePlugin=equalizer#0
+
+[Window]
+height=864
+outputAutoloadingUsesFallback=true
+width=1536

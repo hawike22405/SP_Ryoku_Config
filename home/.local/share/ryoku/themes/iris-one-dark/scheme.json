@@ -1,0 +1,18 @@
+{
+  "dark": {
+    "mError": "#e06c75",
+    "mOnError": "#282c34",
+    "mOnPrimary": "#282c34",
+    "mOnSecondary": "#282c34",
+    "mOnSurface": "#abb2bf",
+    "mOnSurfaceVariant": "#818691",
+    "mOnTertiary": "#282c34",
+    "mOutline": "#5c6370",
+    "mPrimary": "#61afef",
+    "mSecondary": "#c678dd",
+    "mShadow": "#000000",
+    "mSurface": "#282c34",
+    "mSurfaceVariant": "#4b5059",
+    "mTertiary": "#56b6c2"
+  }
+}
