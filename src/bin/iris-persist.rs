@@ -39,7 +39,7 @@ fn run(mode: &str, state: &Path) -> Result<()> {
     let last = state.join("previous.qml");
     let known = |d: &[u8]| matches!(hash(d).as_str(), ORIGINAL | PATCHED);
     if mode == "restore" {
-        if data == QML && last.is_file() && !last.is_symlink() {
+        if hash(&data) == hash(QML) && last.is_file() && !last.is_symlink() {
             let old = fs::read(last)?;
             ensure!(known(&old));
             replace(p, &old, Some(&data), 0o644)?;
