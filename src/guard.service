@@ -1,0 +1,15 @@
+# Managed by iris-persist
+[Unit]
+Description=Check Iris Wi-Fi scrolling
+Before=display-manager.service
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/var/lib/iris-wifi-scroll/apply apply
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

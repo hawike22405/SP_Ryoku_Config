@@ -2,7 +2,8 @@
 set -eu
 cd "$(dirname "$0")"
 units="$HOME/.config/systemd/user"
-install -Dm700 arch-setup-backup "$HOME/.local/bin/arch-setup-backup"
+cargo build --locked --release --manifest-path ../Cargo.toml --target-dir ../target --bin arch-setup-backup
+install -Dm700 ../target/release/arch-setup-backup "$HOME/.local/bin/arch-setup-backup"
 mkdir -p "$units"
 install -m600 arch-setup-backup.{service,timer} "$units/"
 mkdir -p "$units/timers.target.wants"

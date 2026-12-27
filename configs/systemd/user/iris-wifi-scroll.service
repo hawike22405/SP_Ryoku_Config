@@ -3,4 +3,4 @@ Description=Maintain Iris Wi-Fi scrolling
 [Service]
 Type=oneshot
 ExecStartPre=/usr/bin/sleep 5
-ExecStart=/usr/bin/python3 "%h/.local/lib/iris-wifi-scroll/watch.py" --apply
+ExecStart=%h/.local/lib/iris-wifi-scroll/watch --apply
