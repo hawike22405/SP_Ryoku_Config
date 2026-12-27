@@ -75,7 +75,7 @@
     "enabled": true,
     "frost": true,
     "labels": true,
-    "magnify": true,
+    "magnify": false,
     "media": false,
     "pinnedConfigured": true,
     "python": {
