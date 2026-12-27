@@ -9,18 +9,18 @@
    app suite with one shared semantics rather than a base16 approximation. */
 
 :root {
-  --accent-bg-color: #a8c5fd;
-  --accent-fg-color: #092a53;
-  --accent-color: #a8c5fd;
+  --accent-bg-color: #a7c5fd;
+  --accent-fg-color: #062a53;
+  --accent-color: #a7c5fd;
   --destructive-bg-color: #fcb2a9;
   --destructive-fg-color: #560004;
   --destructive-color: #fcb2a9;
-  --success-bg-color: #bcc4da;
-  --success-fg-color: #232b39;
-  --success-color: #bcc4da;
-  --warning-bg-color: #dbbade;
-  --warning-fg-color: #38233c;
-  --warning-color: #dbbade;
+  --success-bg-color: #bbc5da;
+  --success-fg-color: #222b39;
+  --success-color: #bbc5da;
+  --warning-bg-color: #dabadf;
+  --warning-fg-color: #37233d;
+  --warning-color: #dabadf;
   --error-bg-color: #fcb2a9;
   --error-fg-color: #560004;
   --error-color: #fcb2a9;
@@ -28,9 +28,9 @@
   --window-fg-color: #e1e1e8;
   --view-bg-color: #0b0c0f;
   --view-fg-color: #e1e1e8;
-  --headerbar-bg-color: #17191d;
+  --headerbar-bg-color: #17191c;
   --headerbar-fg-color: #e1e1e8;
-  --headerbar-border-color: #3e4148;
+  --headerbar-border-color: #3d4148;
   --headerbar-backdrop-color: #0b0c0f;
   --sidebar-bg-color: #131518;
   --sidebar-fg-color: #e1e1e8;
@@ -42,25 +42,25 @@
   --card-fg-color: #e1e1e8;
   --dialog-bg-color: #222328;
   --dialog-fg-color: #e1e1e8;
-  --popover-bg-color: #17191d;
+  --popover-bg-color: #17191c;
   --popover-fg-color: #e1e1e8;
   --thumbnail-bg-color: #222328;
   --thumbnail-fg-color: #e1e1e8;
-  --scrollbar-outline-color: #3e4148;
+  --scrollbar-outline-color: #3d4148;
 }
 
-@define-color accent_bg_color #a8c5fd;
-@define-color accent_fg_color #092a53;
-@define-color accent_color #a8c5fd;
+@define-color accent_bg_color #a7c5fd;
+@define-color accent_fg_color #062a53;
+@define-color accent_color #a7c5fd;
 @define-color destructive_bg_color #fcb2a9;
 @define-color destructive_fg_color #560004;
 @define-color destructive_color #fcb2a9;
-@define-color success_bg_color #bcc4da;
-@define-color success_fg_color #232b39;
-@define-color success_color #bcc4da;
-@define-color warning_bg_color #dbbade;
-@define-color warning_fg_color #38233c;
-@define-color warning_color #dbbade;
+@define-color success_bg_color #bbc5da;
+@define-color success_fg_color #222b39;
+@define-color success_color #bbc5da;
+@define-color warning_bg_color #dabadf;
+@define-color warning_fg_color #37233d;
+@define-color warning_color #dabadf;
 @define-color error_bg_color #fcb2a9;
 @define-color error_fg_color #560004;
 @define-color error_color #fcb2a9;
@@ -68,9 +68,9 @@
 @define-color window_fg_color #e1e1e8;
 @define-color view_bg_color #0b0c0f;
 @define-color view_fg_color #e1e1e8;
-@define-color headerbar_bg_color #17191d;
+@define-color headerbar_bg_color #17191c;
 @define-color headerbar_fg_color #e1e1e8;
-@define-color headerbar_border_color #3e4148;
+@define-color headerbar_border_color #3d4148;
 @define-color headerbar_backdrop_color #0b0c0f;
 @define-color sidebar_bg_color #131518;
 @define-color sidebar_fg_color #e1e1e8;
@@ -82,11 +82,11 @@
 @define-color card_fg_color #e1e1e8;
 @define-color dialog_bg_color #222328;
 @define-color dialog_fg_color #e1e1e8;
-@define-color popover_bg_color #17191d;
+@define-color popover_bg_color #17191c;
 @define-color popover_fg_color #e1e1e8;
 @define-color thumbnail_bg_color #222328;
 @define-color thumbnail_fg_color #e1e1e8;
-@define-color scrollbar_outline_color #3e4148;
+@define-color scrollbar_outline_color #3d4148;
 
 /* Shades are the palette scrim at a fixed alpha, not a flat role, because the
    toolkit paints them as translucent overlays for edges and elevation and they
@@ -105,16 +105,16 @@
 @define-color theme_fg_color #e1e1e8;
 @define-color theme_base_color #0b0c0f;
 @define-color theme_text_color #e1e1e8;
-@define-color theme_selected_bg_color #a8c5fd;
-@define-color theme_selected_fg_color #092a53;
+@define-color theme_selected_bg_color #a7c5fd;
+@define-color theme_selected_fg_color #062a53;
 @define-color theme_unfocused_bg_color #0b0c0f;
 @define-color theme_unfocused_fg_color #e1e1e8;
 @define-color theme_unfocused_base_color #0b0c0f;
 @define-color theme_unfocused_text_color #e1e1e8;
-@define-color theme_unfocused_selected_bg_color #a8c5fd;
-@define-color theme_unfocused_selected_fg_color #092a53;
-@define-color insensitive_bg_color #17191d;
-@define-color insensitive_fg_color #c2c4ce;
+@define-color theme_unfocused_selected_bg_color #a7c5fd;
+@define-color theme_unfocused_selected_fg_color #062a53;
+@define-color insensitive_bg_color #17191c;
+@define-color insensitive_fg_color #c2c4cd;
 @define-color insensitive_base_color #0b0c0f;
-@define-color borders #3e4148;
-@define-color unfocused_borders #3e4148;
+@define-color borders #3d4148;
+@define-color unfocused_borders #3d4148;

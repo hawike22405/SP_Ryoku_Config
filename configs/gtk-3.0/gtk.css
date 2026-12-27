@@ -6,18 +6,18 @@
    Values match the GTK 4 template's @define-color block exactly. Roles are
    Material 3 names, the same ones the shell paints with. */
 
-@define-color accent_bg_color #a8c5fd;
-@define-color accent_fg_color #092a53;
-@define-color accent_color #a8c5fd;
+@define-color accent_bg_color #a7c5fd;
+@define-color accent_fg_color #062a53;
+@define-color accent_color #a7c5fd;
 @define-color destructive_bg_color #fcb2a9;
 @define-color destructive_fg_color #560004;
 @define-color destructive_color #fcb2a9;
-@define-color success_bg_color #bcc4da;
-@define-color success_fg_color #232b39;
-@define-color success_color #bcc4da;
-@define-color warning_bg_color #dbbade;
-@define-color warning_fg_color #38233c;
-@define-color warning_color #dbbade;
+@define-color success_bg_color #bbc5da;
+@define-color success_fg_color #222b39;
+@define-color success_color #bbc5da;
+@define-color warning_bg_color #dabadf;
+@define-color warning_fg_color #37233d;
+@define-color warning_color #dabadf;
 @define-color error_bg_color #fcb2a9;
 @define-color error_fg_color #560004;
 @define-color error_color #fcb2a9;
@@ -25,9 +25,9 @@
 @define-color window_fg_color #e1e1e8;
 @define-color view_bg_color #0b0c0f;
 @define-color view_fg_color #e1e1e8;
-@define-color headerbar_bg_color #17191d;
+@define-color headerbar_bg_color #17191c;
 @define-color headerbar_fg_color #e1e1e8;
-@define-color headerbar_border_color #3e4148;
+@define-color headerbar_border_color #3d4148;
 @define-color headerbar_backdrop_color #0b0c0f;
 @define-color sidebar_bg_color #131518;
 @define-color sidebar_fg_color #e1e1e8;
@@ -39,11 +39,11 @@
 @define-color card_fg_color #e1e1e8;
 @define-color dialog_bg_color #222328;
 @define-color dialog_fg_color #e1e1e8;
-@define-color popover_bg_color #17191d;
+@define-color popover_bg_color #17191c;
 @define-color popover_fg_color #e1e1e8;
 @define-color thumbnail_bg_color #222328;
 @define-color thumbnail_fg_color #e1e1e8;
-@define-color scrollbar_outline_color #3e4148;
+@define-color scrollbar_outline_color #3d4148;
 
 /* Shades are the palette scrim at a fixed alpha, not a flat role, because the
    toolkit paints them as translucent overlays for edges and elevation and they
@@ -61,16 +61,16 @@
 @define-color theme_fg_color #e1e1e8;
 @define-color theme_base_color #0b0c0f;
 @define-color theme_text_color #e1e1e8;
-@define-color theme_selected_bg_color #a8c5fd;
-@define-color theme_selected_fg_color #092a53;
+@define-color theme_selected_bg_color #a7c5fd;
+@define-color theme_selected_fg_color #062a53;
 @define-color theme_unfocused_bg_color #0b0c0f;
 @define-color theme_unfocused_fg_color #e1e1e8;
 @define-color theme_unfocused_base_color #0b0c0f;
 @define-color theme_unfocused_text_color #e1e1e8;
-@define-color theme_unfocused_selected_bg_color #a8c5fd;
-@define-color theme_unfocused_selected_fg_color #092a53;
-@define-color insensitive_bg_color #17191d;
-@define-color insensitive_fg_color #c2c4ce;
+@define-color theme_unfocused_selected_bg_color #a7c5fd;
+@define-color theme_unfocused_selected_fg_color #062a53;
+@define-color insensitive_bg_color #17191c;
+@define-color insensitive_fg_color #c2c4cd;
 @define-color insensitive_base_color #0b0c0f;
-@define-color borders #3e4148;
-@define-color unfocused_borders #3e4148;
+@define-color borders #3d4148;
+@define-color unfocused_borders #3d4148;
