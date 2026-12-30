@@ -1,25 +1,25 @@
 # Ryoku palette -> ghostty. Rendered by matugen; do not edit. Your own settings
 # live in ~/.config/ghostty/config, which includes this file for the colours.
 
-background = #0b0c0f
-foreground = #e0e1e8
-cursor-color = #a3c6fd
-cursor-text = #002a51
-selection-background = #384151
-selection-foreground = #d7e2f7
-palette = 0=#222328
+background = #100b0b
+foreground = #efdddc
+cursor-color = #fdb1ae
+cursor-text = #4b1919
+selection-background = #553a39
+selection-foreground = #fed9d7
+palette = 0=#2a2221
 palette = 1=#fcb2a9
-palette = 2=#a3c6fd
-palette = 3=#d8bbe0
-palette = 4=#bac5da
-palette = 5=#d3e2fe
-palette = 6=#d7e2f7
-palette = 7=#c1c4cd
-palette = 8=#898d95
+palette = 2=#fdb1ae
+palette = 3=#e0bf8a
+palette = 4=#e5bbb8
+palette = 5=#fed9d7
+palette = 6=#fed9d7
+palette = 7=#d5bfbe
+palette = 8=#9c8887
 palette = 9=#fcb2a9
-palette = 10=#d3e2fe
-palette = 11=#f6d7fe
-palette = 12=#d7e2f7
-palette = 13=#a3c6fd
-palette = 14=#898d95
-palette = 15=#e0e1e8
+palette = 10=#fed9d7
+palette = 11=#fddca9
+palette = 12=#fed9d7
+palette = 13=#fdb1ae
+palette = 14=#9c8887
+palette = 15=#efdddc
