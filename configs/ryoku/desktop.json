@@ -335,7 +335,7 @@
             "hyprdrive:animation:desktop_jump_through": true,
             "hyprdrive:animation:desktop_row_bounce": true,
             "hyprdrive:backdrop": "live",
-            "hyprdrive:binds:scroll_desktops_smooth": false,
+            "hyprdrive:binds:scroll_desktops_smooth": true,
             "hyprdrive:drag:hold_to_swap": true,
             "hyprdrive:drag:spring_edges": true,
             "hyprdrive:general:fullscreen_desktop": "free",
